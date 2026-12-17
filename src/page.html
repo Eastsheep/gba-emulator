@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>GBA 模擬器</title>
+<meta name="claude:search" content="A Game Boy Advance emulator that runs in the browser, in Traditional Chinese. Open your own .gba or .zip game file and play with on-screen buttons, a keyboard or a gamepad. Coral handheld-style housing around the game screen, with save slots, fast forward, sound and a small built-in space game called Star Drift.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--shell:#e4593f;--lit:#f27a5f;--dark:#b83d28;--deep:#8c2a1a;--ink:#2a1512;--bezel:#1d1a20;--cream:#fff1e0;--key:#2f2a33;--gold:#ffc94d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--shell);color:var(--ink);font:500 16px/1.5 "Noto Sans TC","PingFang TC",system-ui,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;border:0;cursor:pointer;-webkit-user-select:none;user-select:none}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#unit{height:100%;display:grid;grid-template:auto auto minmax(0,1fr)/1fr 1fr;background:linear-gradient(170deg,var(--lit),var(--shell) 35%,var(--dark));touch-action:none}
+header{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:8px 12px;color:var(--cream)}
+h1{flex:1;margin:0;font-size:17px;font-weight:700;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{min-height:44px;min-width:44px;padding:0 14px;border-radius:12px;background:var(--deep);color:var(--cream);font-weight:700;font-size:15px;white-space:nowrap}
+header button[aria-pressed=true]{background:var(--gold);color:var(--ink)}
+#glass{grid-column:1/-1;background:var(--bezel);padding:12px;display:grid;place-items:center;position:relative;box-shadow:inset 0 3px 0 #0007,0 2px 0 var(--lit)}
+canvas{display:block;width:100%;max-width:100%;max-height:100%;aspect-ratio:3/2;image-rendering:pixelated;background:#000}
+canvas.soft{image-rendering:auto}
+#toast{position:absolute;left:50%;bottom:20px;translate:-50% 0;background:var(--cream);padding:6px 14px;border-radius:10px;font-size:15px;max-width:92%;opacity:0;transition:opacity .2s;pointer-events:none}
+#toast.on{opacity:1}
+</style>
+<div id="unit">
+<header><h1 id="name">GBA 模擬器</h1><button id="ff" aria-pressed="false" aria-label="切換遊戲速度">1 倍速</button><button id="menu">選單</button></header>
+<main id="glass"><canvas id="scr" width="240" height="160" aria-label="遊戲畫面"></canvas><div id="toast" role="status"></div></main>
+<style>
+.side{display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:10px 16px 18px;gap:8px;touch-action:none}
+.k{display:grid;place-items:center;background:var(--key);color:var(--cream);font-weight:700;box-shadow:inset 0 2px 0 #ffffff2b,0 5px 0 var(--deep)}
+.k.on{translate:0 4px;box-shadow:inset 0 2px 0 #ffffff14,0 1px 0 var(--deep)}
+.sh{height:48px;width:min(100%,150px);border-radius:14px;font-size:18px;background:var(--cream);color:var(--ink)}
+#kl{border-top-left-radius:26px}#kr{border-top-right-radius:26px;justify-self:end}
+.well{place-self:center;border-radius:50%;background:radial-gradient(circle at 50% 42%,var(--dark),#a43422 70%);box-shadow:inset 0 4px 8px #0003,0 1px 0 var(--lit);aspect-ratio:1;width:min(100%,186px,30vh);position:relative}
+.arm{position:absolute;background:var(--key);box-shadow:0 5px 0 var(--deep);border-radius:9px}
+.arm.h{left:9%;right:9%;top:35%;bottom:35%}.arm.v{top:9%;bottom:9%;left:35%;right:35%}
+.arm.c{inset:35%;border-radius:0;box-shadow:none}.arm.c::after{content:"";position:absolute;inset:22%;border-radius:50%;background:#1d1920}
+.tip{position:absolute;width:0;height:0;border:8px solid transparent;opacity:.45}.tip.on{opacity:1;filter:none}
+.tip.u{left:calc(50% - 8px);top:12%;border-bottom-color:var(--cream);border-top:0}.tip.d{left:calc(50% - 8px);bottom:12%;border-top-color:var(--cream);border-bottom:0}
+.tip.l{top:calc(50% - 8px);left:12%;border-right-color:var(--cream);border-left:0}.tip.r{top:calc(50% - 8px);right:12%;border-left-color:var(--cream);border-right:0}
+#ab{border-radius:99px;background:none;box-shadow:none}
+#ab .k{position:absolute;width:45%;aspect-ratio:1;border-radius:50%;font-size:24px;background:var(--gold);color:var(--ink)}
+#ka{right:2%;top:14%}#kb{left:2%;bottom:14%}
+.pill{height:44px;width:min(100%,130px);border-radius:22px;font-size:15px}
+#kse{justify-self:end}#kst{justify-self:start}
+@media (min-aspect-ratio:11/10){
+#unit{grid-template:auto minmax(0,1fr)/minmax(120px,1fr) minmax(0,4fr) minmax(120px,1fr)}
+header{padding-block:4px}#glass{grid-column:2;border-radius:14px;margin-bottom:12px;height:calc(100% - 12px)}
+canvas{width:auto;height:auto;max-width:100%;max-height:100%;min-width:0}
+#glass canvas{width:min(100%,calc((100vh - 90px)*1.5))}
+.side.l{grid-column:1;grid-row:2}.side{padding:4px 12px 14px}#kse,#kst{justify-self:center}.well{width:min(100%,186px,46vh)}}
+</style>
+<section class="side l" id="left"><div class="k sh" id="kl">L</div><div class="well" id="pad"><i class="arm h"></i><i class="arm v"></i><i class="arm c"></i><i class="tip u"></i><i class="tip d"></i><i class="tip l"></i><i class="tip r"></i></div><div class="k pill" id="kse">Select</div></section>
+<section class="side r" id="right"><div class="k sh" id="kr">R</div><div class="well" id="ab"><div class="k" id="kb">B</div><div class="k" id="ka">A</div></div><div class="k pill" id="kst">Start</div></section>
+</div>
+<style>
+dialog{border:0;padding:0;width:min(560px,100%);max-width:100%;max-height:92%;margin:auto auto 0;border-radius:22px 22px 0 0;background:var(--cream);color:var(--ink);overflow:auto;overscroll-behavior:contain;touch-action:pan-y}
+@media(min-width:700px){dialog{margin:auto;border-radius:22px}}
+dialog::backdrop{background:#2a1512b8}
+.in{padding:18px 18px 26px;display:grid;gap:20px}
+.top{display:flex;align-items:center;justify-content:space-between}
+h2{font-size:24px;line-height:1.2;margin:0}h3{font-size:16px;margin:0 0 8px}
+p{margin:0;font-size:15px}
+.in button,.file{min-height:46px;padding:8px 16px;border-radius:12px;background:#f6dcc3;font-weight:700;font-size:15px;display:inline-grid;place-items:center;cursor:pointer;text-align:center}
+.in button:active,.file:active{background:#eccaa9}
+.file{position:relative;overflow:hidden}.file input{position:absolute;inset:0;opacity:0;font-size:16px;cursor:pointer}.file:focus-within{outline:3px solid var(--deep)}
+.in .main{background:var(--shell);color:#fff;background:#b83d28;min-height:54px;font-size:17px;width:100%}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.slot{display:grid;gap:6px;align-content:start}.slot img,.slot .no{width:100%;aspect-ratio:3/2;border-radius:8px;background:#ead0b6;display:grid;place-items:center;font-size:14px;image-rendering:pixelated}
+.slot small{font-size:13px;text-align:center}.slot button{padding:6px 4px}
+#list{display:grid;gap:6px;margin-top:10px}#list div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}#list button:first-child{justify-items:start;text-align:start;overflow-wrap:anywhere}
+button:disabled{opacity:.45;cursor:default}
+.keys{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:4px 16px;font-size:15px}
+input[type=range]{width:100%;height:44px;margin:0;accent-color:#b83d28;touch-action:pan-x}
+#ask{background:#b83d28;color:#fff;padding:14px;border-radius:14px;display:grid;gap:10px}#ask[hidden]{display:none}
+</style>
+<dialog id="dlg" aria-labelledby="dt"><div class="in">
+<div class="top"><h2 id="dt">選單</h2><button id="close">回到遊戲</button></div>
+<div id="ask" hidden><p id="askt"></p><div class="row"><button id="yes">確定</button><button id="no">取消</button></div></div>
+<section><label class="file main">開啟遊戲檔（.gba 或 .zip）<input type="file" id="rom"></label><p style="margin-top:8px">檔案只留在這台裝置的瀏覽器裡，不會上傳。</p><div id="list"></div></section>
+<section><h3>即時存檔</h3><div class="slots" id="slots"></div></section>
+<section><h3><label for="vol">音量</label></h3><input type="range" id="vol" min="0" max="100" value="70"></section>
+<section><h3>其他</h3><div class="row"><button id="full">全螢幕</button><button id="filt">畫面：清晰像素</button><button id="reset">重新開機</button><label class="file">匯入遊戲存檔（.sav）<input type="file" id="savin"></label><button id="savout" hidden>匯出遊戲存檔（.sav）</button></div></section>
+<section><h3>鍵盤操作</h3><div class="keys"><span>方向鍵：移動</span><span>X：A 鍵</span><span>Z：B 鍵</span><span>A、S：L、R 鍵</span><span>Enter：Start</span><span>Backspace：Select</span><span>按住空白鍵：加速</span><span>Esc：選單</span></div></section>
+<p id="perf"></p>
+</div></dialog>
+<script>/*CORE*/</script>
+<script>
+{
+const $ = i => document.getElementById(i), DEMO = '/*DEMO*/';
+const gba = createGBA(), cv = $('scr'), cx = cv.getContext('2d', { alpha: false }), img = cx.createImageData(240, 160), px = new Uint32Array(img.data.buffer);
+let cur = null, running = false, speed = 1, hold = 0, vol = .7, saveTimer = 0, lastAuto = 0, pct = 100;
+let tt; const toast = (m, ms = 2200) => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), ms); };
+// ---- storage: IndexedDB, or memory when the browser refuses it
+const mem = new Map(); let dbp = null, stored = true;
+const openDb = () => dbp ||= new Promise(r => { try { const q = indexedDB.open('gba-emu', 1); q.onupgradeneeded = () => q.result.createObjectStore('kv'); q.onsuccess = () => r(q.result); q.onerror = q.onblocked = () => { stored = false; r(null); }; } catch { stored = false; r(null); } });
+const op = async (m, f) => { const d = await openDb(); if (!d) throw 0; return new Promise((r, j) => { const t = d.transaction('kv', m), q = f(t.objectStore('kv')); t.oncomplete = () => r(q.result); t.onerror = t.onabort = () => j(t.error); }); };
+const get = async k => { if (mem.has(k)) return mem.get(k); try { return await op('readonly', s => s.get(k)); } catch { } };
+const put = async (k, v) => { try { await op('readwrite', s => s.put(v, k)); mem.delete(k); return true; } catch { mem.set(k, v); return false; } };
+const del = async k => { mem.delete(k); try { await op('readwrite', s => s.delete(k)); } catch { } };
+// ---- sound
+let ac = null, node = null, gain = null; const RL = new Float32Array(32768), RR = new Float32Array(32768); let rw = 0, rr = 0, frac = 0;
+const avail = () => rw - rr & 32767;
+function audio() {
+  if (ac) { if (ac.state !== 'running') ac.resume().catch(() => { }); return; }
+  try {
+    const A = window.AudioContext || window.webkitAudioContext; if (!A) return; if (navigator.audioSession) try { navigator.audioSession.type = 'playback'; } catch { }
+    ac = new A({ latencyHint: 'interactive' }); gain = ac.createGain(); gain.gain.value = vol; node = ac.createScriptProcessor(1024, 0, 2); let ll = 0, lr = 0, filling = true;
+    node.onaudioprocess = e => {
+      const l = e.outputBuffer.getChannelData(0), r = e.outputBuffer.getChannelData(1), n = l.length, have = avail();
+      if (filling && have > 2000) filling = false;
+      const step = 32768 / ac.sampleRate * (1 + Math.max(-.015, Math.min(.015, (have - 2600) / 100000)));
+      for (let i = 0; i < n; i++) {
+        if (filling || avail() < 2) { filling = true; ll *= .995; lr *= .995; l[i] = ll; r[i] = lr; continue; }
+        const b = rr + 1 & 32767; ll = l[i] = RL[rr] + (RL[b] - RL[rr]) * frac; lr = r[i] = RR[rr] + (RR[b] - RR[rr]) * frac; frac += step; while (frac >= 1) { frac--; rr = rr + 1 & 32767; }
+      }
+    };
+    node.connect(gain); gain.connect(ac.destination); ac.resume().catch(() => { });
+  } catch { ac = null; }
+}
+function pump() { const n = gba.takeAudio(); if (!ac || ac.state !== 'running') return; for (let i = 0; i < n; i++) { if (avail() > 6000) break; RL[rw] = gba.outL[i]; RR[rw] = gba.outR[i]; rw = rw + 1 & 32767; } }
+// ---- input. bits: A B Select Start Right Left Up Down R L
+const K = { A: 1, B: 2, SE: 4, ST: 8, R: 16, L: 32, U: 64, D: 128, RR: 256, LL: 512 };
+const pts = new Map(); let kb = 0, pad = 0, shown = -1;
+const btns = [['ka', 1], ['kb', 2], ['kse', 4], ['kst', 8], ['kr', 256], ['kl', 512]];
+function hit(x, y) {
+  const p = $('pad').getBoundingClientRect(), dx = x - p.left - p.width / 2, dy = y - p.top - p.height / 2, d = Math.hypot(dx, dy);
+  if (d < p.width * .72) { if (d < p.width * .1) return 0; const a = Math.atan2(dy, dx) / Math.PI * 180, n = q => Math.abs((a - q + 540) % 360 - 180) < 64; return (n(0) ? 16 : 0) | (n(180) ? 32 : 0) | (n(-90) ? 64 : 0) | (n(90) ? 128 : 0); }
+  let best = 0, bd = 22; for (const [i, b] of btns) { const r = $(i).getBoundingClientRect(), e = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom)); if (e < bd) { bd = e; best = b; } }
+  if (best < 3 && best) { const a = $('ka').getBoundingClientRect(), b = $('kb').getBoundingClientRect(), da = Math.hypot(x - a.left - a.width / 2, y - a.top - a.height / 2), db = Math.hypot(x - b.left - b.width / 2, y - b.top - b.height / 2); if (Math.abs(da - db) < a.width * .22) best = 3; }
+  return best;
+}
+function keysNow() { let m = kb | pad; for (const v of pts.values()) m |= v; if ((m & 48) === 48) m &= ~48; if ((m & 192) === 192) m &= ~192; return m; }
+function paint() { const m = keysNow(); if (m === shown) return; for (const [i, b] of btns) $(i).classList.toggle('on', !!(m & b)); document.querySelectorAll('.tip').forEach((t, i) => t.classList.toggle('on', !!(m & [64, 128, 32, 16][i]))); shown = m; }
+for (const s of [$('left'), $('right')]) {
+  s.addEventListener('pointerdown', e => { e.preventDefault(); audio(); s.setPointerCapture(e.pointerId); const h = hit(e.clientX, e.clientY); pts.set(e.pointerId, h); if (h && navigator.vibrate) try { navigator.vibrate(8); } catch { } paint(); });
+  s.addEventListener('pointermove', e => { if (pts.has(e.pointerId)) { pts.set(e.pointerId, hit(e.clientX, e.clientY)); paint(); } });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) s.addEventListener(t, e => { pts.delete(e.pointerId); paint(); });
+}
+$('unit').addEventListener('touchstart', e => { if (!e.target.closest('button')) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault());
+const KM = { KeyX: 1, KeyZ: 2, Backspace: 4, ShiftRight: 4, Enter: 8, ArrowRight: 16, ArrowLeft: 32, ArrowUp: 64, ArrowDown: 128, KeyS: 256, KeyA: 512 };
+addEventListener('keydown', e => { if ($('dlg').open || e.ctrlKey || e.metaKey) return; if (e.code === 'Escape') { openMenu(); e.preventDefault(); return; } if (document.activeElement && document.activeElement !== document.body) { if (document.activeElement.tagName === 'BUTTON' && (e.code === 'Enter' || e.code === 'Space') && document.activeElement.matches(':focus-visible')) return; } if (e.code === 'Space') { hold = 1; e.preventDefault(); return; } const b = KM[e.code]; if (b) { kb |= b; audio(); paint(); e.preventDefault(); } });
+addEventListener('keyup', e => { if (e.code === 'Space') hold = 0; const b = KM[e.code]; if (b) { kb &= ~b; paint(); } });
+addEventListener('blur', () => { kb = 0; hold = 0; pts.clear(); paint(); });
+function pollPad() { pad = 0; try { for (const g of navigator.getGamepads?.() || []) { if (!g || !g.connected) continue; const b = i => g.buttons[i]?.pressed, a = g.axes; pad |= (b(1) ? 1 : 0) | (b(0) ? 2 : 0) | (b(8) ? 4 : 0) | (b(9) ? 8 : 0) | (b(15) || a[0] > .5 ? 16 : 0) | (b(14) || a[0] < -.5 ? 32 : 0) | (b(12) || a[1] < -.5 ? 64 : 0) | (b(13) || a[1] > .5 ? 128 : 0) | (b(5) || b(7) ? 256 : 0) | (b(4) || b(6) ? 512 : 0); } } catch { } }
+// ---- main loop
+let last = 0, acc = 0, fc = 0, ft = 0;
+function loop(t) {
+  requestAnimationFrame(loop); const dt = Math.min(100, t - last); last = t; if (!running) { ft = t; fc = 0; return; }
+  pollPad(); paint(); gba.setKeys(keysNow());
+  const sp = hold ? 4 : speed; acc = Math.min(acc + dt * .0597275 * sp, 4 * sp); const n = acc | 0; if (!n) return;
+  const t0 = performance.now(); let k = 0;
+  try { for (; k < n; k++) { const fin = k === n - 1 || performance.now() - t0 > 26; gba.runFrame(!fin); pump(); acc--; fc++; if (fin) { k++; break; } } } catch (e) { running = false; toast('這個遊戲停止運作了，請從選單重新開機', 6000); console.error(e); return; }
+  if (k < n) acc = 0;
+  px.set(gba.fb); cx.putImageData(img, 0, 0);
+  if (t - ft > 2000) { pct = Math.round(fc / ((t - ft) * .0597275 * sp) * 100); ft = t; fc = 0; }
+  if (gba.dirty) { gba.dirty = 0; clearTimeout(saveTimer); saveTimer = setTimeout(flush, 800); }
+  if (t - lastAuto > 20000) { lastAuto = t; auto(); }
+}
+const flush = async () => { clearTimeout(saveTimer); saveTimer = 0; if (cur) { const s = gba.getSave(); if (s.length) await put('sav:' + cur.id, s); } };
+const auto = async () => { if (cur) await put('auto:' + cur.id, gba.saveState()); };
+// ---- games
+async function inflate(u8) { return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
+async function unzip(u) {
+  const v = new DataView(u.buffer, u.byteOffset, u.byteLength); let e = u.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw Error('這個 .zip 檔打不開');
+  let p = v.getUint32(e + 16, true); const n = v.getUint16(e + 10, true);
+  for (let i = 0; i < n; i++) { const m = v.getUint16(p + 10, true), c = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), x = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), o = v.getUint32(p + 42, true), name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl));
+    if (/\.(gba|agb|bin)$/i.test(name)) { const s = o + 30 + v.getUint16(o + 26, true) + v.getUint16(o + 28, true), d = u.subarray(s, s + c); if (m === 0) return [name, d.slice()]; if (m === 8) return [name, await inflate(d)]; throw Error('這個 .zip 的壓縮方式不支援，請先解壓縮'); } p += 46 + nl + x + cl; }
+  throw Error('這個 .zip 裡面沒有 .gba 檔');
+}
+function idOf(b) { let h = 2166136261; const st = Math.max(1, b.length >> 16); for (let i = 0; i < b.length; i += st) h = Math.imul(h ^ b[i], 16777619); return (h >>> 0).toString(36) + '-' + b.length; }
+async function start(bytes, name, id, resume) {
+  running = false; await flush(); await auto(); cur = null;
+  const info = gba.load(bytes); cur = { id, name }; $('name').textContent = name;
+  const s = await get('sav:' + id); if (s && s.length) gba.setSave(s);
+  if (resume) { const a = await get('auto:' + id); if (a) try { gba.loadState(a); gba.dirty = 0; } catch { gba.reset(); } }
+  await put('last', id); acc = 0; lastAuto = performance.now(); running = !$('dlg').open; return info;
+}
+const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const games = async () => (await get('games')) || [];
+async function openFile(f) {
+  let b = new Uint8Array(await f.arrayBuffer()), name = f.name; if (b[0] === 0x50 && b[1] === 0x4b) [name, b] = await unzip(b);
+  if (b.length < 192) throw Error('這不是 GBA 遊戲檔'); if (b.length > 0x2000000) throw Error('檔案超過 32 MB，不是 GBA 遊戲檔'); if (b[0xb2] !== 0x96) throw Error('這不是 GBA 遊戲檔（找不到 GBA 檔頭）');
+  name = name.split('/').pop().replace(/\.[^.]+$/, ''); const id = idOf(b); await start(b, name, id, false);
+  const ok = await put('rom:' + id, b), l = (await games()).filter(g => g.id !== id); l.unshift({ id, name }); await put('games', l);
+  shut(); toast(ok ? '已載入「' + name + '」' : '已載入。這個瀏覽器無法保存，關掉頁面後存檔會消失', ok ? 2200 : 6000);
+}
+async function play(id, resume = true) { if (id === 'demo') { await start(b64(DEMO), 'Star Drift（內建示範）', 'demo', resume); return true; } const b = await get('rom:' + id), g = (await games()).find(g => g.id === id); if (!b || !g) return false; await start(b, g.name, id, resume); return true; }
+// ---- menu
+let askFn = null; const ask = (t, f) => { $('askt').textContent = t; $('ask').hidden = false; askFn = f; $('ask').scrollIntoView({ block: 'nearest' }); $('no').focus(); };
+$('yes').onclick = () => { $('ask').hidden = true; askFn?.(); }; $('no').onclick = () => { $('ask').hidden = true; };
+async function draw() {
+  const l = [...await games(), { id: 'demo', name: 'Star Drift（內建示範）' }], L = $('list'); L.textContent = '';
+  for (const g of l) { const r = document.createElement('div'), b = document.createElement('button'); b.textContent = g.name + (cur?.id === g.id ? '　正在玩' : ''); b.onclick = async () => { if (cur?.id === g.id) return shut(); if (await play(g.id)) { shut(); toast('接續「' + g.name + '」'); } else fail(Error('找不到這個遊戲檔，請重新開啟')); }; r.append(b);
+    if (g.id !== 'demo' && cur?.id !== g.id) { const x = document.createElement('button'); x.textContent = '移除'; x.onclick = () => ask('從這台裝置移除「' + g.name + '」和它的所有存檔？無法復原。', async () => { for (const k of ['rom:', 'sav:', 'auto:', 's1:', 's2:', 's3:']) await del(k + g.id); await put('games', (await games()).filter(q => q.id !== g.id)); draw(); }); r.append(x); } L.append(r); }
+  const S = $('slots'); S.textContent = '';
+  for (let i = 1; i < 4; i++) {
+    const k = 's' + i + ':' + cur?.id, s = cur && await get(k), d = document.createElement('div'); d.className = 'slot'; let im;
+    if (s) { im = document.createElement('img'); im.src = s.pic; im.alt = '存檔 ' + i + ' 的畫面'; } else { im = document.createElement('span'); im.className = 'no'; im.textContent = '空的'; }
+    const t = document.createElement('small'); t.textContent = s ? new Date(s.at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '存檔 ' + i;
+    const w = document.createElement('button'), r = document.createElement('button'); w.textContent = '儲存'; r.textContent = '讀取'; r.disabled = !s;
+    const doSave = async () => { const ok = await put(k, { st: gba.saveState(), at: Date.now(), pic: cv.toDataURL() }); shut(); toast(ok ? '已存到存檔 ' + i : '已暫存，但關掉頁面後會消失'); };
+    w.onclick = () => s ? ask('用目前進度覆蓋存檔 ' + i + '？', doSave) : doSave();
+    r.onclick = () => { gba.loadState(s.st); shut(); toast('已讀取存檔 ' + i); }; d.append(im, t, w, r); S.append(d);
+  }
+  $('perf').textContent = '遊戲速度：' + pct + '%' + (pct < 92 ? '（這台裝置跑得有點吃力）' : '') + (stored ? '' : '。這個瀏覽器不允許保存資料，關掉頁面後存檔會消失。');
+}
+function openMenu() { running = false; flush(); auto(); $('ask').hidden = true; draw(); if (!$('dlg').open) $('dlg').showModal(); $('dlg').scrollTop = 0; }
+function shut() { if ($('dlg').open) $('dlg').close(); }
+$('dlg').addEventListener('close', () => { if (cur) running = true; audio(); }); $('dlg').addEventListener('click', e => { if (e.target === $('dlg')) shut(); });
+$('menu').onclick = openMenu; $('close').onclick = shut;
+const fail = e => { shut(); toast(e.message || '檔案讀取失敗', 5000); };
+$('rom').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (f) try { await openFile(f); } catch (x) { fail(x); if (!cur) play('demo'); } };
+$('savin').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f || !cur) return; const b = new Uint8Array(await f.arrayBuffer()); if (![512, 8192, 32768, 65536, 131072, 131088].includes(b.length)) return fail(Error('這不是支援的 .sav 存檔（大小不符）')); ask('用這個檔案取代「' + cur.name + '」目前的遊戲存檔，並重新開機？', async () => { gba.setSave(b.slice(0, 131072)); gba.reset(); await flush(); shut(); toast('已匯入存檔'); }); };
+$('reset').onclick = () => ask('重新開機？沒有存檔的進度會消失。', () => { gba.reset(); shut(); });
+$('ff').onclick = () => { audio(); speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; $('ff').textContent = speed + ' 倍速'; $('ff').setAttribute('aria-pressed', speed > 1); $('ff').blur(); };
+$('filt').onclick = () => { const s = cv.classList.toggle('soft'); $('filt').textContent = s ? '畫面：柔和' : '畫面：清晰像素'; pref(); };
+$('vol').oninput = () => { vol = $('vol').value / 100; if (gain) gain.gain.value = vol; }; $('vol').onchange = () => pref();
+const pref = () => { try { localStorage.setItem('gba-pref', JSON.stringify({ v: $('vol').value, s: cv.classList.contains('soft') })); } catch { } };
+try { const p = JSON.parse(localStorage.getItem('gba-pref')); if (p) { $('vol').value = p.v; vol = p.v / 100; if (p.s) $('filt').click(); } } catch { }
+if (!document.fullscreenEnabled) $('full').hidden = true; $('full').onclick = () => { (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => toast('這裡不能切換全螢幕')); shut(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) { running = false; flush(); auto(); ac?.suspend(); } else if (!$('dlg').open && cur) { running = true; ac?.resume().catch(() => { }); } });
+addEventListener('pagehide', () => { flush(); auto(); });
+window.claude?.use?.('downloads').then(d => { if (!d) return; $('savout').hidden = false; $('savout').onclick = async () => { const s = gba.getSave(); if (!s.length) return fail(Error('這個遊戲沒有存檔功能')); try { await d.save({ filename: cur.name + '.sav', data: new Blob([s]) }); } catch { } }; }).catch(() => { });
+(async () => { const l = await get('last'); try { if (!l || !await play(l)) await play('demo'); } catch { await play('demo', false); } requestAnimationFrame(loop); })();
+window.__gba = gba;
+}
+</script>
+</body>
+</html>
